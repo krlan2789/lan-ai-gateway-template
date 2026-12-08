@@ -1,5 +1,7 @@
 node_modules/
 dist/
+bun.lock
+.turbo/
 .env
 .env.*
 !.env.example
