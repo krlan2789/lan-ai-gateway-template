@@ -1,0 +1,88 @@
+// AI Gateway Prisma Schema
+//
+// This package owns its schema and migrations. The gateway only manages AI
+// provider configuration, model-tier mappings, and circuit breaker state, so
+// only these three models are declared here.
+//
+// The client generator emits an isolated tree inside the package
+// (src/generated/prisma) so that generating this schema can never overwrite a
+// host application's @prisma/client output. The datasource declares no `url`:
+// the CLI reads DATABASE_URL via prisma.config.ts, and the runtime builds a
+// PrismaPg adapter from options.prisma / options.databaseUrl / DATABASE_URL.
+//
+// Migrations are authored without a database:
+//   bunx prisma@7.8.0 migrate diff --from-empty --to-schema-datamodel prisma/schema.prisma --script
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  runtime      = "bun"
+  moduleFormat = "esm"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model AiProvider {
+  id                String   @id @default(cuid())
+  name              String   @unique
+  display_name      String   @map("display_name")
+  type              String
+  base_url          String?  @map("base_url")
+  api_key_encrypted String   @map("api_key_encrypted")
+  api_key_iv        String   @map("api_key_iv")
+  is_active         Boolean  @default(true) @map("is_active")
+  priority          Int      @default(100)
+  config            Json     @default("{}")
+  created_at        DateTime @default(now())
+  updated_at        DateTime @updatedAt
+
+  models            AiProviderModel[]
+  circuitBreaker    CircuitBreaker?
+
+  @@index([is_active])
+  @@index([priority])
+  @@map("ai_providers")
+}
+
+model AiProviderModel {
+  id              String   @id @default(cuid())
+  provider_id     String   @map("provider_id")
+  model_id        String   @map("model_id")
+  tier            String
+  max_tokens      Int?     @map("max_tokens")
+  supports_tools  Boolean  @default(false) @map("supports_tools")
+  supports_vision Boolean  @default(false) @map("supports_vision")
+  is_active       Boolean  @default(true) @map("is_active")
+  is_default      Boolean  @default(false) @map("is_default")
+  created_at      DateTime @default(now())
+  updated_at      DateTime @updatedAt
+
+  provider        AiProvider @relation(fields: [provider_id], references: [id], onDelete: Cascade)
+
+  @@unique([provider_id, model_id])
+  @@index([tier])
+  @@index([is_active])
+  @@index([is_default])
+  @@map("ai_provider_models")
+}
+
+model CircuitBreaker {
+  id              String    @id @default(cuid())
+  provider_id     String    @unique @map("provider_id")
+  state           String    @default("HEALTHY")
+  failure_count   Int       @default(0) @map("failure_count")
+  success_count   Int       @default(0) @map("success_count")
+  last_failure_at DateTime? @map("last_failure_at")
+  last_success_at DateTime? @map("last_success_at")
+  next_attempt_at DateTime? @map("next_attempt_at")
+  config          Json      @default("{}")
+  created_at      DateTime  @default(now())
+  updated_at      DateTime  @updatedAt
+
+  provider        AiProvider @relation(fields: [provider_id], references: [id], onDelete: Cascade)
+
+  @@index([state])
+  @@map("circuit_breakers")
+}
